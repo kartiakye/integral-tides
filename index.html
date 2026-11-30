@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Integral Tides</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600&family=STIX+Two+Text:ital,wght@0,400;1,400;1,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quiet, luminous, hypnotic: a maths toy that behaves like a light installation
+   IDEA: an oscilloscope / light-painting where f and its antiderivative F are two glowing wires
+   PICTURE: full-bleed canvas, dozens of strands flowing between f and F, or a turning mandala of (f, F)
+   COLOUR and TYPE: deep night ink, palette-driven light; Sora for controls, STIX Two italic for formulas
+   LAYOUT: canvas fills the screen; glass panel at left (bottom sheet on phones); formula caption at the foot */
+:root{color-scheme:dark;--bg:#06070d;--ink:#e9ecf8;--dim:#8d93ad;--line:rgba(255,255,255,.09);--glass:rgba(13,15,26,.74);--acc:#ffb347}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.5 Sora,system-ui,sans-serif;overflow:hidden}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+canvas#c.drag{cursor:grabbing}
+.math{font-family:"STIX Two Text",Georgia,serif;font-size:1.08em}
+.math i{font-style:italic}
+#panel{position:fixed;left:16px;top:16px;bottom:16px;width:330px;background:var(--glass);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--line);border-radius:18px;overflow-y:auto;padding:20px 18px 18px;transition:transform .35s ease,opacity .35s;z-index:3;scrollbar-width:thin}
+#panel.hide{transform:translateX(calc(-100% - 24px));opacity:0;pointer-events:none}
+h1{font-size:26px;line-height:1.05;margin:0 0 4px;font-weight:600;text-wrap:balance}
+.sub{color:var(--dim);margin:0 0 16px;font-size:13.5px}
+h2{font-size:13px;font-weight:600;color:var(--dim);margin:20px 0 8px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:rgba(255,255,255,.05);padding:4px;border-radius:12px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.seg button{min-height:40px;border-radius:9px;color:var(--dim)}
+.seg button[aria-pressed=true]{background:rgba(255,255,255,.12);color:var(--ink)}
+#pairs{display:grid;gap:6px}
+.pair{display:grid;gap:1px;text-align:left;padding:9px 12px;border-radius:12px;border:1px solid transparent;background:rgba(255,255,255,.03);min-height:44px}
+.pair:hover{background:rgba(255,255,255,.07)}
+.pair[aria-pressed=true]{border-color:rgba(255,255,255,.22);background:rgba(255,255,255,.09)}
+.pair .row{display:flex;gap:8px;align-items:baseline;justify-content:space-between}
+.pair .lab{color:var(--dim);font-size:12px;flex:none;width:30px}
+.pair .math{flex:1}
+.tag{font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:99px;padding:0 7px;flex:none}
+.ctl{display:grid;grid-template-columns:1fr auto;gap:2px 10px;margin:10px 0}
+.ctl label{font-size:13.5px}
+.ctl output{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--acc);height:26px;margin:0}
+#pals{display:flex;flex-wrap:wrap;gap:8px}
+.pal{width:44px;height:44px;border-radius:12px;border:2px solid transparent}
+.pal[aria-pressed=true]{border-color:#fff}
+.toggles{display:flex;flex-wrap:wrap;gap:6px}
+.tg{padding:0 12px;min-height:36px;border-radius:99px;border:1px solid var(--line);font-size:13px;color:var(--dim)}
+.tg[aria-pressed=true]{color:var(--ink);background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.25)}
+.custom{display:flex;gap:6px}
+.custom input{flex:1;font:16px "STIX Two Text",Georgia,serif;font-style:italic;background:rgba(255,255,255,.06);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:44px}
+.btn{min-height:44px;padding:0 14px;border-radius:10px;background:rgba(255,255,255,.12);font-size:13.5px;white-space:nowrap}
+.btn:hover{background:rgba(255,255,255,.18)}
+#err{color:#ff8a8a;font-size:12.5px;min-height:1.2em;margin:4px 0 0}
+.hint{color:var(--dim);font-size:12.5px;margin:6px 0 0}
+.actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:16px}
+#cap{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);text-align:center;pointer-events:none;z-index:2;text-shadow:0 2px 14px #000;max-width:92vw}
+#cap .eq{font-size:clamp(17px,2.2vw,24px);white-space:nowrap}
+#cap .eq+.eq{margin-top:2px}
+#prog{display:flex;gap:6px;justify-content:center;margin-top:8px}#prog i{width:6px;height:6px;border-radius:9px;background:rgba(255,255,255,.22);transition:width .4s,background .4s}#prog i.on{width:22px;background:var(--acc)}
+#read{font-size:12.5px;color:var(--dim);margin-top:6px;font-variant-numeric:tabular-nums;min-height:1.4em}
+#open{position:fixed;left:16px;top:16px;z-index:2;min-height:44px;padding:0 16px;border-radius:99px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(12px)}
+kbd{font:12px Sora,sans-serif;border:1px solid var(--line);border-radius:5px;padding:0 5px}
+@media(max-width:700px){
+  #panel{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:52vh;border-radius:16px}
+  #panel.hide{transform:translateY(calc(100% + 24px))}
+  #cap{top:14px;bottom:auto}
+  #open{top:auto;bottom:16px;left:50%;transform:translateX(-50%)}
+  .kb{display:none}
+}
+@media(prefers-reduced-motion:reduce){#panel{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Animated pattern of a function and its antiderivative"></canvas>
+
+<aside id="panel">
+  <h1>Integral Tides</h1>
+  <p class="sub">A function <span class="math"><i>f</i></span> and its antiderivative <span class="math"><i>F</i></span>, with <span class="math"><i>F′</i> = <i>f</i></span>, drawn as light and set moving.</p>
+
+  <div class="seg" role="group" aria-label="Pattern mode">
+    <button data-mode="ribbon" aria-pressed="true">Ribbon</button>
+    <button data-mode="mandala" aria-pressed="false">Mandala</button>
+  </div>
+
+  <h2>Function pairs</h2>
+  <div id="pairs"></div>
+
+  <h2>Your own f(x)</h2>
+  <form class="custom" id="cform">
+    <input id="cin" value="x sin(3x) cos(x/2)" spellcheck="false" autocomplete="off" aria-label="Custom function of x">
+    <button class="btn" type="submit">Draw</button>
+  </form>
+  <p id="err"></p>
+  <p class="hint">Use x, pi, e, + − * / ^ and sin cos tan exp ln sqrt abs sinh cosh tanh. F is integrated numerically from 0.</p>
+
+  <h2>Colour</h2>
+  <div id="pals"></div>
+
+  <h2>Motion and shape</h2>
+  <div id="ctls"></div>
+
+  <h2>Layers</h2>
+  <div class="toggles">
+    <button class="tg" data-t="tour" aria-pressed="true">Tour: morph through pairs</button>
+    <button class="tg" data-t="autoCol" aria-pressed="true">Colours follow pair</button>
+    <button class="tg" data-t="oddOnly" aria-pressed="false">Odd f only</button>
+    <button class="tg" data-t="curves" aria-pressed="true">True curves</button>
+    <button class="tg" data-t="fill" aria-pressed="false">Glow fill</button>
+    <button class="tg" data-t="axes" aria-pressed="true">Axes</button>
+    <button class="tg" data-t="mirror" aria-pressed="true">Mirror (mandala)</button>
+  </div>
+
+  <div class="actions">
+    <button class="btn" id="pause">Pause</button>
+    <button class="btn" id="rand">Surprise</button>
+    <button class="btn" id="hide">Hide</button>
+  </div>
+  <p class="hint kb"><kbd>Space</kbd> pause · <kbd>←</kbd><kbd>→</kbd> pairs · <kbd>M</kbd> mode · <kbd>R</kbd> surprise · <kbd>H</kbd> panel. Drag to pan, scroll to zoom.</p>
+</aside>
+<button id="open" hidden>Controls</button>
+
+<div id="cap"><div class="eq math" id="capf"></div><div class="eq math" id="capF"></div><div id="read"></div><div id="prog"></div></div>
+
+<script>
+{
+const PI=Math.PI, $=s=>document.querySelector(s);
+const PAL={
+  Classic:['#ffb347','#ff7a8a','#9a7bff','#5b8cff'],
+  Aurora:['#3cffc0','#2fd2ff','#7a6bff','#d36bff'],
+  Ember:['#ffe27a','#ff8a3d','#ff3d6e','#b0287a'],
+  Lagoon:['#c6fff4','#3ee0d0','#1e9bd7','#3156d8'],
+  Orchid:['#ffd1f0','#ff7ad9','#b05cff','#5a3dff'],
+  Citrus:['#f6ff6b','#9dff5c','#2fe3a0','#18a7c9'],
+  Moonlight:['#ffffff','#c9d6ff','#8aa0d8','#6a78b0']
+};
+const a6=1/6;
+const PAIRS=[
+ {f:x=>x*Math.sin(x),F:x=>Math.sin(x)-x*Math.cos(x),fl:'<i>x</i> sin <i>x</i>',Fl:'sin <i>x</i> − <i>x</i> cos <i>x</i>',R:6*PI,pal:'Classic'},
+ {f:x=>x*Math.cos(x),F:x=>Math.cos(x)+x*Math.sin(x),fl:'<i>x</i> cos <i>x</i>',Fl:'cos <i>x</i> + <i>x</i> sin <i>x</i>',R:6*PI,pal:'Aurora'},
+ {f:x=>x*x*Math.sin(x),F:x=>2*x*Math.sin(x)-(x*x-2)*Math.cos(x),fl:'<i>x</i>² sin <i>x</i>',Fl:'2<i>x</i> sin <i>x</i> − (<i>x</i>² − 2) cos <i>x</i>',R:4*PI,pal:'Ember'},
+ {f:x=>Math.sin(x)*Math.exp(Math.cos(x)),F:x=>-Math.exp(Math.cos(x)),fl:'sin <i>x</i> · <i>e</i><sup>cos <i>x</i></sup>',Fl:'−<i>e</i><sup>cos <i>x</i></sup>',R:3*PI,pal:'Lagoon'},
+ {f:x=>Math.cos(x)*Math.exp(Math.sin(x)),F:x=>Math.exp(Math.sin(x)),fl:'cos <i>x</i> · <i>e</i><sup>sin <i>x</i></sup>',Fl:'<i>e</i><sup>sin <i>x</i></sup>',R:3*PI,pal:'Orchid'},
+ {f:x=>Math.sin(x)*Math.cos(3*x),F:x=>Math.cos(2*x)/4-Math.cos(4*x)/8,fl:'sin <i>x</i> cos 3<i>x</i>',Fl:'¼ cos 2<i>x</i> − ⅛ cos 4<i>x</i>',R:2*PI,pal:'Citrus'},
+ {f:x=>x*Math.sin(x*x),F:x=>-Math.cos(x*x)/2,fl:'<i>x</i> sin(<i>x</i>²)',Fl:'−½ cos(<i>x</i>²)',R:5,pal:'Aurora'},
+ {f:x=>Math.sin(x)**3,F:x=>Math.cos(x)**3/3-Math.cos(x),fl:'sin³ <i>x</i>',Fl:'⅓ cos³ <i>x</i> − cos <i>x</i>',R:3*PI,pal:'Moonlight'},
+ {f:x=>Math.sin(x)+Math.sin(2*x)/2+Math.sin(3*x)/3+Math.sin(4*x)/4,F:x=>-Math.cos(x)-Math.cos(2*x)/4-Math.cos(3*x)/9-Math.cos(4*x)/16,fl:'Σ sin(<i>kx</i>)/<i>k</i>, <i>k</i> ≤ 4',Fl:'−Σ cos(<i>kx</i>)/<i>k</i>²',R:3*PI,pal:'Ember'},
+ {f:x=>x*Math.sin(2*x)/2,F:x=>Math.sin(2*x)/8-x*Math.cos(2*x)/4,fl:'<i>x</i> sin <i>x</i> cos <i>x</i>',Fl:'⅛ sin 2<i>x</i> − ¼ <i>x</i> cos 2<i>x</i>',R:4*PI,pal:'Lagoon'},
+ {f:x=>Math.sin(x)/(2+Math.cos(x)),F:x=>-Math.log(2+Math.cos(x)),fl:'sin <i>x</i> / (2 + cos <i>x</i>)',Fl:'−ln(2 + cos <i>x</i>)',R:3*PI,pal:'Orchid'},
+ {f:x=>Math.sin(x)*Math.sin(2*x),F:x=>Math.sin(x)/2-Math.sin(3*x)/6,fl:'sin <i>x</i> sin 2<i>x</i>',Fl:'½ sin <i>x</i> − ⅙ sin 3<i>x</i>',R:3*PI,pal:'Citrus'},
+ {f:x=>Math.sin(x)*Math.cosh(a6*x),F:x=>(a6*Math.sin(x)*Math.sinh(a6*x)-Math.cos(x)*Math.cosh(a6*x))/(1+a6*a6),fl:'sin <i>x</i> cosh(<i>x</i>/6)',Fl:'(⅙ sin <i>x</i> sinh(<i>x</i>/6) − cos <i>x</i> cosh(<i>x</i>/6)) / (37/36)',R:5*PI,pal:'Classic'}
+];
+
+for(const p of PAIRS){let m=1e-9;for(let k=0;k<=600;k++){const x=-p.R+2*p.R*k/600;m=Math.max(m,Math.abs(p.f(x))||0,Math.abs(p.F(x))||0)}p.M=m;p.odd=0}
+/* ---- tiny expression compiler for custom f(x) ---- */
+const FN={sin:Math.sin,cos:Math.cos,tan:Math.tan,exp:Math.exp,log:Math.log,ln:Math.log,sqrt:Math.sqrt,abs:Math.abs,sinh:Math.sinh,cosh:Math.cosh,tanh:Math.tanh,atan:Math.atan,asin:Math.asin,acos:Math.acos,sign:Math.sign};
+function compile(src){
+  const s=src.replace(/\*\*/g,'^').replace(/π/g,'pi').replace(/−/g,'-').toLowerCase();
+  const toks=s.match(/\d*\.\d+|\d+|[a-z]+|[-+*/^()]/g)||[];
+  if(s.replace(/\s+/g,'').length!==toks.join('').length) throw Error('There is a character I don’t recognise.');
+  let i=0;const peek=()=>toks[i],next=()=>toks[i++];
+  const atomStart=t=>t!==undefined&&(/^[\d.a-z]/.test(t)||t==='(');
+  const expr=()=>{let a=term();while(peek()==='+'||peek()==='-'){const op=next(),b=term(),l=a;a=op==='+'?x=>l(x)+b(x):x=>l(x)-b(x)}return a};
+  const term=()=>{let a=unary();for(;;){const p=peek();if(p==='*'||p==='/'){next();const b=unary(),l=a;a=p==='*'?x=>l(x)*b(x):x=>l(x)/b(x)}else if(atomStart(p)){const b=power(),l=a;a=x=>l(x)*b(x)}else break}return a};
+  const unary=()=>{if(peek()==='-'){next();const a=unary();return x=>-a(x)}if(peek()==='+'){next();return unary()}return power()};
+  const power=()=>{const a=atom();if(peek()==='^'){next();const b=unary();return x=>Math.pow(a(x),b(x))}return a};
+  const atom=()=>{const t=next();if(t===undefined)throw Error('The expression ends too early.');
+    if(/^[\d.]/.test(t)){const v=parseFloat(t);return()=>v}
+    if(t==='('){const a=expr();if(next()!==')')throw Error('A closing bracket is missing.');return a}
+    if(t==='x')return x=>x;if(t==='pi')return()=>PI;if(t==='e')return()=>Math.E;
+    if(FN[t]){const fn=FN[t],a=peek()==='('?atom():power();return x=>fn(a(x))}
+    throw Error('Unknown name “'+t+'”. Try x*sin(x) rather than xsinx.')};
+  const f=expr();if(i<toks.length)throw Error('Unexpected “'+toks[i]+'”.');
+  const probe=f(1.234);if(typeof probe!=='number')throw Error('That did not give a number.');
+  return f;
+}
+function integrate(f){
+  const h=0.01,n=8000,pos=new Float64Array(n+1),neg=new Float64Array(n+1);
+  const g=x=>{const v=f(x);return isFinite(v)?v:0};
+  let p=g(0);for(let k=1;k<=n;k++){const q=g(k*h);pos[k]=pos[k-1]+(p+q)*h/2;p=q}
+  p=g(0);for(let k=1;k<=n;k++){const q=g(-k*h);neg[k]=neg[k-1]-(p+q)*h/2;p=q}
+  return x=>{const a=Math.abs(x)/h,k=Math.min(n-1,Math.floor(a)),fr=Math.min(1,a-k),A=x<0?neg:pos;return A[k]+(A[k+1]-A[k])*fr};
+}
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function parity(f){let ev=true,od=true;for(const x of [.31,.77,1.3,2.1,2.9,4.4]){const a=f(x),b=f(-x),tol=1e-6*(1+Math.abs(a));if(Math.abs(a-b)>tol)ev=false;if(Math.abs(a+b)>tol)od=false}return ev?'even':od?'odd':''}
+
+/* ---- state ---- */
+const S={tour:true,autoCol:true,oddOnly:false,hold:4,morph:3.5,mode:'ribbon',pair:0,pal:'Classic',speed:1,strands:30,R:6*PI,twist:1,trail:.7,sym:6,lw:1.1,curves:true,fill:false,axes:true,mirror:true,pan:0,paused:false};
+let cur=PAIRS[0];
+try{const sv=JSON.parse(localStorage.getItem('tides')||'{}');for(const k of ['tour','autoCol','oddOnly','hold','morph','mode','pal','speed','strands','trail','sym','lw','curves','fill','axes','mirror'])if(k in sv)S[k]=sv[k];if(sv.pair>=0&&sv.pair<PAIRS.length){S.pair=sv.pair;cur=PAIRS[S.pair];S.R=cur.R}}catch(e){}
+const save=()=>{try{const o={...S};delete o.pan;delete o.paused;localStorage.setItem('tides',JSON.stringify(o))}catch(e){}};
+
+/* ---- UI ---- */
+$('#pairs').innerHTML=PAIRS.map((p,i)=>`<button class="pair" data-i="${i}" aria-pressed="false">
+ <span class="row"><span class="lab">f</span><span class="math">${p.fl}</span><span class="tag">${parity(p.f)||'neither'}</span></span>
+ <span class="row"><span class="lab">F</span><span class="math">${p.Fl}</span><span class="tag">${parity(p.F)||'neither'}</span></span></button>`).join('');
+$('#pals').innerHTML=Object.entries(PAL).map(([n,c])=>`<button class="pal" data-p="${n}" title="${n}" aria-label="${n} palette" style="background:linear-gradient(135deg,${c.join(',')})"></button>`).join('');
+const CTL=[['hold','Tour: hold each pair',1,12,.5],['morph','Tour: morph time',.5,8,.5],['speed','Speed',0,3,.01],['strands','Strands',2,80,1],['R','Domain',1,40,.1],['twist','Twist',0,3,.01],['trail','Light trails',0,.96,.01],['sym','Symmetry (mandala)',1,12,1],['lw','Line weight',.4,3,.1]];
+const fmt=(k,v)=>k==='R'?'±'+(v/PI).toFixed(1)+'π':k==='trail'?Math.round(v*100)+'%':(k==='hold'||k==='morph')?(+v).toFixed(1)+' s':(k==='strands'||k==='sym')?String(v):(+v).toFixed(2);
+$('#ctls').innerHTML=CTL.map(([k,l,a,b,st])=>`<div class="ctl"><label for="s-${k}">${l}</label><output id="o-${k}"></output><input type="range" id="s-${k}" min="${a}" max="${b}" step="${st}"></div>`).join('');
+function syncUI(){
+  document.querySelectorAll('.pair').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.i===S.pair));
+  document.querySelectorAll('.pal').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===S.pal));
+  document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===S.mode));
+  document.querySelectorAll('.tg').forEach(b=>b.setAttribute('aria-pressed',!!S[b.dataset.t]));
+  for(const [k] of CTL){$('#s-'+k).value=S[k];$('#o-'+k).textContent=fmt(k,S[k])}
+  if(!S.tour){palRGB=PRGB[S.pal];setCap(cur)}else capKey=null;
+  document.getElementById('prog').hidden=!S.tour;
+  $('#pause').textContent=S.paused?'Play':'Pause';
+}
+let capKey=null;
+function setCap(p){const lab=S.mode==='mandala'?'(<i>s</i>)':'(<i>x</i>)';
+  $('#capf').innerHTML=`<i>f</i>${lab} = ${p.fl}`;$('#capF').innerHTML=`<i>F</i>${lab} = ${p.Fl}`;capKey=p}
+function capColour(){$('#capf').style.color=rgbs(palRGB[0]);$('#capF').style.color=rgbs(palRGB[palRGB.length-1]);document.documentElement.style.setProperty('--acc',rgbs(palRGB[0]))}
+/* ---- tour: blend normalised pairs; (1-w)FA/MA + w FB/MB is still an exact antiderivative of the blended f ---- */
+const seq=()=>{const l=PAIRS.map((p,i)=>i).filter(i=>!S.oddOnly||parity(PAIRS[i].f)==='odd');return l.length?l:[0]};
+let TA=0,TB=1,tw=0,tph=0,tz=1;
+const nextIn=i=>{const q=seq(),k=q.indexOf(i);return q[(k+1)%q.length]};
+const BL={f:x=>(1-tw)*PAIRS[TA].f(x)/PAIRS[TA].M+tw*PAIRS[TB].f(x)/PAIRS[TB].M,F:x=>(1-tw)*PAIRS[TA].F(x)/PAIRS[TA].M+tw*PAIRS[TB].F(x)/PAIRS[TB].M};
+function startTour(i){const q=seq();TA=q.includes(i)?i:q[0];TB=nextIn(TA);tw=0;tph=0;cur=BL;S.pair=TA;S.R=PAIRS[TA].R;S.pan=0;mand=null;
+  $('#prog').innerHTML=q.map(()=>'<i></i>').join('');shownIdx=-1}
+let shownIdx=-1;
+function tourStep(dt){
+  tph+=dt;if(tph>S.hold+S.morph){tph=0;TA=TB;TB=nextIn(TA)}
+  const m=tph<S.hold?0:(tph-S.hold)/S.morph;tw=m*m*(3-2*m);
+  const A=PAIRS[TA],B=PAIRS[TB];const base=A.R+(B.R-A.R)*tw;S.R=Math.max(1,Math.min(40,base*tz));if(tw>0){mand=null;$('#s-R').value=S.R;$('#o-R').textContent=fmt('R',S.R)}
+  palRGB=S.autoCol?PRGB[A.pal].map((c,i)=>c.map((v,j)=>v+(PRGB[B.pal][i][j]-v)*tw)):PRGB[S.pal];
+  const show=tw<.5?TA:TB;
+  if(show!==shownIdx){shownIdx=show;S.pair=show;setCap(PAIRS[show]);document.querySelectorAll('.pair').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.i===show));
+    const q=seq();[...$('#prog').children].forEach((d,k)=>d.classList.toggle('on',q[k]===show))}
+  $('#cap').style.opacity=tw===0?1:Math.max(.08,Math.abs(1-2*tw));
+  capColour();
+}
+function setPair(i){if(S.tour){startTour(i);syncUI();save();return}
+  S.pair=i;cur=PAIRS[i];S.R=cur.R;S.pal=cur.pal;S.pan=0;mand=null;syncUI();save()}
+$('#pairs').addEventListener('click',e=>{const b=e.target.closest('.pair');if(b)setPair(+b.dataset.i)});
+$('#pals').addEventListener('click',e=>{const b=e.target.closest('.pal');if(b){S.pal=b.dataset.p;S.autoCol=false;syncUI();save()}});
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{S.mode=b.dataset.mode;mand=null;shownIdx=-1;syncUI();save()});
+document.querySelectorAll('.tg').forEach(b=>b.onclick=()=>{const k=b.dataset.t;S[k]=!S[k];
+  if(k==='tour'){if(S.tour)startTour(S.pair<0?0:S.pair);else{$('#cap').style.opacity=1;setPair(S.pair<0?0:S.pair)}}
+  if(k==='oddOnly'&&S.tour)startTour(S.pair);
+  if(k==='mode'||k==='mirror')mand=null;
+  syncUI();save()});
+for(const [k] of CTL)$('#s-'+k).addEventListener('input',e=>{S[k]=+e.target.value;$('#o-'+k).textContent=fmt(k,S[k]);if(k==='R'){mand=null;if(S.tour){const A=PAIRS[TA],B=PAIRS[TB];tz=S.R/(A.R+(B.R-A.R)*tw)}}save()});
+$('#cform').addEventListener('submit',e=>{e.preventDefault();const src=$('#cin').value.trim();
+  try{const f=compile(src),F=integrate(f);const t=esc(src);
+    cur={f,F,fl:t,Fl:'∫<sub>0</sub><sup><i>x</i></sup> <i>f</i>(<i>t</i>) d<i>t</i> &nbsp;(numerical)',R:S.R,pal:S.pal};
+    S.tour=false;$('#cap').style.opacity=1;S.pair=-1;S.pan=0;mand=null;$('#err').textContent='';syncUI()}catch(err){$('#err').textContent=err.message}});
+const panel=$('#panel'),openB=$('#open');
+const setPanel=v=>{panel.classList.toggle('hide',!v);openB.hidden=v;layout()};
+$('#hide').onclick=()=>setPanel(false);openB.onclick=()=>setPanel(true);
+$('#pause').onclick=()=>{S.paused=!S.paused;syncUI()};
+function surprise(){const i=Math.floor(Math.random()*PAIRS.length);setPair(i);const ps=Object.keys(PAL);S.pal=ps[Math.floor(Math.random()*ps.length)];
+  S.mode=Math.random()<.45?'mandala':'ribbon';S.strands=12+Math.floor(Math.random()*50);S.twist=+(Math.random()*2.4).toFixed(2);S.sym=2+Math.floor(Math.random()*9);
+  S.trail=+(.6+Math.random()*.34).toFixed(2);S.fill=Math.random()<.4;syncUI();save()}
+$('#rand').onclick=surprise;
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;const k=e.key.toLowerCase();
+  if(k===' '){e.preventDefault();S.paused=!S.paused;syncUI()}
+  else if(k==='arrowright'||k==='arrowleft'){const n=PAIRS.length,d=k==='arrowright'?1:-1;setPair(((S.pair<0?0:S.pair)+d+n)%n)}
+  else if(k==='m'){S.mode=S.mode==='ribbon'?'mandala':'ribbon';mand=null;shownIdx=-1;syncUI();save()}
+  else if(k==='r')surprise();else if(k==='h')setPanel(panel.classList.contains('hide'))});
+
+/* ---- canvas ---- */
+const cv=$('#c'),ctx=cv.getContext('2d');let W=0,H=0,dpr=1,plot={l:0,t:0,w:0,h:0};
+function layout(){dpr=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;
+  const open=!panel.classList.contains('hide'),r=panel.getBoundingClientRect(),mob=W<=700;
+  plot=!open?{l:0,t:0,w:W,h:H}:mob?{l:0,t:0,w:W,h:Math.max(200,r.top)}:{l:r.right,t:0,w:W-r.right,h:H};
+  ctx.fillStyle='#06070d';ctx.fillRect(0,0,cv.width,cv.height)}
+addEventListener('resize',layout);const pro=new ResizeObserver(layout);pro.observe(panel);
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const PRGB=Object.fromEntries(Object.entries(PAL).map(([k,v])=>[k,v.map(hex)]));let palRGB=PRGB.Classic;
+const rgbs=c=>`rgb(${c.map(v=>v|0).join(',')})`;
+function col(u,a){
+  const n=palRGB.length-1,p=Math.max(0,Math.min(1,u))*n,i=Math.min(n-1,Math.floor(p)),f=p-i,A=palRGB[i],B=palRGB[i+1];
+  return `rgba(${A[0]+(B[0]-A[0])*f|0},${A[1]+(B[1]-A[1])*f|0},${A[2]+(B[2]-A[2])*f|0},${a})`}
+
+let t=0,last=performance.now(),scale=0,ptr=null,drag=null,mand=null;
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,pan:S.pan};cv.classList.add('drag');cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{ptr={x:e.clientX,y:e.clientY};if(drag&&S.mode==='ribbon'){S.pan=Math.max(-30,Math.min(30,drag.pan-(e.clientX-drag.x)/(plot.w/2)*S.R))}});
+const endDrag=()=>{drag=null;cv.classList.remove('drag')};
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);cv.addEventListener('pointerleave',()=>{ptr=null});
+cv.addEventListener('wheel',e=>{e.preventDefault();const zf=Math.exp(e.deltaY*.001);if(S.tour)tz=Math.max(.1,Math.min(5,tz*zf));S.R=Math.max(1,Math.min(40,S.R*zf));mand=null;$('#s-R').value=S.R;$('#o-R').textContent=fmt('R',S.R)},{passive:false});
+
+function ribbon(){
+  const {l,w,h}=plot,cx=l+w/2,cy=h/2,half=w/2,R=S.R,N=S.strands,f=cur.f,F=cur.F;
+  const X=px=>(px-cx)/half*R;
+  let M=1e-9;for(let k=0;k<=240;k++){const x=-R-S.twist-1+(2*R+2*S.twist+2)*k/240+S.pan,a=Math.abs(f(x)),b=Math.abs(F(x));if(isFinite(a)&&a>M)M=a;if(isFinite(b)&&b>M)M=b}
+  const target=h*.4/M;scale=scale?scale+(target-scale)*.12:target;
+  const Y=v=>cy-v*scale;
+  if(S.axes){ctx.strokeStyle='rgba(255,255,255,.09)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(l,cy);ctx.lineTo(l+w,cy);
+    const x0=cx-S.pan/R*half;if(x0>l&&x0<l+w){ctx.moveTo(x0,0);ctx.lineTo(x0,h)}ctx.stroke();
+    const step=R>14*PI?4*PI:R>6*PI?2*PI:PI;ctx.fillStyle='rgba(255,255,255,.28)';ctx.font='12px Sora,sans-serif';ctx.textAlign='center';
+    for(let m=Math.ceil((S.pan-R)/step)*step;m<=S.pan+R;m+=step){const px=cx+(m-S.pan)/R*half,k=Math.round(m/PI);if(k===0)continue;ctx.fillRect(px,cy-3,1,6);if(w>520)ctx.fillText((k===1?'':k===-1?'−':String(k).replace('-','−'))+'π',px,cy+18)}}
+  ctx.globalCompositeOperation='lighter';
+  const step=W>1400?3:2,ga=Math.min(.5,8/N)*(1-S.trail*.72);
+  for(let k=0;k<N;k++){
+    const ph=2*PI*k/N+t,u=.5-.5*Math.cos(ph),xo=S.pan+S.twist*.9*Math.sin(ph*.5+t*.23+k*.4);
+    const p=new Path2D();let first=null,lastX=0,pen=false;
+    for(let px=l;px<=l+w;px+=step){const x=X(px)+xo,v=f(x)*(1-u)+F(x)*u;if(!isFinite(v)){pen=false;continue}
+      const y=Y(v);if(pen)p.lineTo(px,y);else{p.moveTo(px,y);pen=true;if(first===null)first=px}lastX=px}
+    ctx.strokeStyle=col(u,ga);ctx.lineWidth=S.lw;ctx.stroke(p);
+    if(S.fill&&first!==null){const q=new Path2D(p);q.lineTo(lastX,cy);q.lineTo(first,cy);q.closePath();ctx.fillStyle=col(u,.022);ctx.fill(q)}
+  }
+  if(S.curves){for(const [g,u] of [[f,0],[F,1]]){const p=new Path2D();let pen=false;
+      for(let px=l;px<=l+w;px+=2){const v=g(X(px)+S.pan);if(!isFinite(v)){pen=false;continue}const y=Y(v);pen?p.lineTo(px,y):p.moveTo(px,y);pen=true}
+      ctx.shadowColor=col(u,1);ctx.shadowBlur=10;ctx.strokeStyle=col(u,.85);ctx.lineWidth=S.lw*2.2;ctx.stroke(p)}ctx.shadowBlur=0}
+  ctx.globalCompositeOperation='source-over';
+  const rd=$('#read');
+  if(ptr&&ptr.x>l&&ptr.x<l+w&&ptr.y<h){const x=X(ptr.x)+S.pan,a=f(x),b=F(x);
+    ctx.strokeStyle='rgba(255,255,255,.25)';ctx.setLineDash([3,5]);ctx.beginPath();ctx.moveTo(ptr.x,0);ctx.lineTo(ptr.x,h);ctx.stroke();ctx.setLineDash([]);
+    for(const [v,u] of [[a,0],[b,1]])if(isFinite(v)){ctx.fillStyle=col(u,1);ctx.beginPath();ctx.arc(ptr.x,Y(v),4.5,0,7);ctx.fill()}
+    rd.textContent=`x = ${x.toFixed(3)}   ·   f(x) = ${a.toFixed(3)}   ·   F(x) = ${b.toFixed(3)}`}else rd.textContent=S.tour&&tw>0?`Morphing ${Math.round(tw*100)}% · F′ = f holds the whole way`:'Drag to pan · scroll to zoom · hover to read values'
+}
+
+function buildMandala(){const n=420,R=S.R,pts=[];let mx=1e-9;
+  for(let k=0;k<=n;k++){const s=-R+2*R*k/n,a=cur.f(s),b=cur.F(s);if(isFinite(a)&&isFinite(b)){pts.push([a,b]);mx=Math.max(mx,Math.hypot(a,b))}else pts.push(null)}
+  const p=new Path2D();let pen=false;for(const q of pts){if(!q){pen=false;continue}const x=q[0]/mx,y=-q[1]/mx;pen?p.lineTo(x,y):p.moveTo(x,y);pen=true}
+  mand={p}}
+function mandala(){
+  if(!mand)buildMandala();
+  const {l,w,h}=plot,cx=l+w/2,cy=h/2,base=Math.min(w,h)*.46,J=Math.max(1,Math.min(10,Math.round(S.strands/5))),M=S.sym,ga=Math.min(.5,1.3/Math.sqrt(J*M*(S.mirror&&M>1?2:1)))*(1-S.trail*.72);
+  ctx.globalCompositeOperation='lighter';
+  for(let j=0;j<J;j++){const u=J>1?j/(J-1):0,sj=base*(.45+.55*(j+1)/J)*(1+.06*Math.sin(t*1.3+j*.7));
+    ctx.strokeStyle=col(u,ga);ctx.lineWidth=S.lw*.8/sj;
+    for(let m=0;m<M;m++){const an=2*PI*m/M+t*.12+j*S.twist*.09,c=Math.cos(an)*sj*dpr,s=Math.sin(an)*sj*dpr;
+      ctx.setTransform(c,s,-s,c,cx*dpr,cy*dpr);ctx.stroke(mand.p);
+      if(S.mirror&&M>1){ctx.setTransform(c,s,s,-c,cx*dpr,cy*dpr);ctx.stroke(mand.p)}}}
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalCompositeOperation='source-over';
+  $('#read').textContent=S.tour&&tw>0?`Morphing ${Math.round(tw*100)}% into the next pair`:'Each strand traces the point (f(s), F(s)) for s in ±'+(S.R/PI).toFixed(1)+'π, rotated into a '+M+'-fold pattern';
+}
+
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;if(!S.paused){t+=dt*S.speed;if(S.tour)tourStep(dt)}else if(S.tour)capColour();
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle=`rgba(6,7,13,${S.paused?1:1-S.trail})`;ctx.fillRect(0,0,W,H);
+  try{S.mode==='mandala'?mandala():ribbon()}catch(e){ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalCompositeOperation='source-over'}
+  requestAnimationFrame(frame)}
+
+if(innerWidth<=700)panel.classList.add('hide'),openB.hidden=false;
+if(matchMedia('(prefers-reduced-motion: reduce)').matches){S.speed=.25;S.trail=0}
+layout();if(S.tour)startTour(S.pair);syncUI();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
